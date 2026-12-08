@@ -33,6 +33,7 @@ Notice *category* is a separate filter (`txv`); the collector uses `Emlak = 1`.
 | `backend/ilan_client.py` | Standard-library client: `IlanClient.search()`, `iter_ads()`, `get_ad()`, `list_cities()`, `list_counties()`, `html_to_text()`. Also usable as a CLI. |
 | `backend/collect_emlak.py` | Collection library + CLI: per-county search, detail parsing, geocoding. `collect_county()` / `merge_feeds()` are what the server calls. |
 | `backend/serve.py` | FastAPI (uvicorn) read-only API (`0.0.0.0:8787` by default) for cities, counties and county notices, with a disk cache and request/collect timing logs. Can also serve the built app. |
+| `backend/tkgm.py` | Resolves il/ilçe/mahalle+ada+parsel to a TKGM Parsel Sorgu URL (and falls back use-case: coordinate URL). |
 | `backend/requirements.txt` | Python deps for the API server (`fastapi`, `uvicorn`). |
 | [`frontend/`](frontend/README.md) | React 19 + TypeScript + Leaflet app: city/county selection, notices on a Türkiye map, plus drawing/highlighting areas. |
 | `.cache/geocode.json` | Nominatim results cache (created on first run, safe to delete). |
@@ -141,6 +142,7 @@ python3 backend/serve.py --ttl 3600               # rebuild county caches after 
 | `GET /api/cities` | `[{ id, name, plate }]` (84 entries, including Northern Cyprus) |
 | `GET /api/counties?cityId=67` | `[{ id, name }]` for that city |
 | `GET /api/ilans?cityId=67&countyIds=9781,9783` | merged feed `{ generated_at, source, city, counties, counts, ads, metrics }` |
+| `GET /api/parsel-sorgu?il=...&ilce=...&mahalle=...&ada=...&parsel=...` | `{ ok, tkgm_url, matched, error, metrics }` for the TKGM panel |
 
 Each county is collected and cached separately
 (`.cache/collect/<cityId>-<countyId>.json`, 6 h TTL). `refresh=1` re-collects the
@@ -163,6 +165,13 @@ npm run build    # tsc -b && vite build — the check
 
 Set `VITE_API_BASE` when the API is not on `http://127.0.0.1:8787`. See
 [`frontend/README.md`](frontend/README.md) for the UI and map details.
+
+When an ilan is selected, the right panel opens the TKGM Parsel Sorgu page next
+to the map (resizable splitter). The frontend asks
+`/api/parsel-sorgu` to resolve `il/ilçe/mahalle(köy)/ada/parsel` into a TKGM
+idari URL (`#ara/idari/...`). If parcel info is missing or cannot be resolved, it
+falls back to the ilan's map coordinates (`#ara/cografi/<lat>/<lon>`). The iframe
+is cleared on every new selection; "Yeni sekmede aç" opens the same URL.
 
 
 ---
@@ -251,8 +260,6 @@ Mersin counties: Anamur `9781`, Bozyazı `9783`.
   (3 kept) and Bozyazı 6 (5 kept); the rest were addressed to other counties.
 - **Personal data.** `Tebligat` notices contain names and national IDs; treat any
   copy as sensitive.
-
----
 
 ## Proposed Postgres storage (not implemented)
 

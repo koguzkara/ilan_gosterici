@@ -11,7 +11,7 @@ import {
   polygonPoints,
   removeNearDuplicates,
 } from './lib/geo';
-import { fetchCities, fetchCounties, fetchCountyIlans } from './lib/api';
+import { fetchCities, fetchCounties, fetchCountyIlans, fetchParselSorgu } from './lib/api';
 import { formatDate, formatNumber, townColor } from './lib/ilans';
 import type {
   Area,
@@ -99,6 +99,7 @@ interface SavedSelection {
   cityId: number | null;
   countyIds: number[];
 }
+
 
 function loadSelection(): SavedSelection {
   try {
@@ -190,7 +191,13 @@ export default function App() {
   const importInput = useRef<HTMLInputElement>(null);
 
   const [view, setView] = useState<SidebarView>('ilans');
+  const [parselWidth, setParselWidth] = useState(420);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeDrag = useRef<{ startX: number; startWidth: number } | null>(null);
   const [selectedIlanId, setSelectedIlanId] = useState<string | null>(null);
+  const [parselUrl, setParselUrl] = useState<string | null>(null);
+  const [parselLoading, setParselLoading] = useState(false);
+  const [parselError, setParselError] = useState<string | null>(null);
   const [ilanFocus, setIlanFocus] = useState<{ id: string; nonce: number } | null>(null);
 
   const savedSelection = useRef(loadSelection()).current;
@@ -226,6 +233,30 @@ export default function App() {
     const timeout = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timeout);
   }, [toast]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+    const onMove = (event: PointerEvent) => {
+      const drag = resizeDrag.current;
+      if (!drag) return;
+      const next = Math.min(900, Math.max(280, drag.startWidth + (drag.startX - event.clientX)));
+      setParselWidth(next);
+    };
+    const onUp = () => {
+      resizeDrag.current = null;
+      setIsResizing(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isResizing]);
 
   useEffect(() => {
     saveSelection({ cityId, countyIds: selectedCountyIds });
@@ -388,6 +419,88 @@ export default function App() {
     () => areas.reduce((sum, area) => sum + polygonAreaKm2(area.geometry), 0),
     [areas],
   );
+
+  const selectedAd = useMemo(
+    () => ads.find((ad) => ad.id === selectedIlanId) ?? null,
+    [ads, selectedIlanId],
+  );
+
+  useEffect(() => {
+    // Clear previous iframe immediately when selection changes.
+    setParselUrl(null);
+    setParselError(null);
+    setParselLoading(false);
+
+    if (!selectedAd) {
+      return;
+    }
+    const il = (selectedAd.city || '').trim();
+    const ilce = (selectedAd.town || '').trim();
+    const mahalle = (selectedAd.neighbourhood || selectedAd.mevkii || '').trim();
+    const ada = (selectedAd.ada || '').trim();
+    const parsel = (selectedAd.parsel || '').trim();
+    const hasCoords = Number.isFinite(selectedAd.lat) && Number.isFinite(selectedAd.lon);
+    const cografiUrl = hasCoords
+      ? `https://parselsorgu.tkgm.gov.tr/#ara/cografi/${selectedAd.lat}/${selectedAd.lon}`
+      : null;
+
+    // Missing parcel fields: fall back to coordinate (cografi) query.
+    if (!il || !ilce || !mahalle || !ada || !parsel) {
+      if (cografiUrl) {
+        setParselLoading(false);
+        setParselError(null);
+        setParselUrl(cografiUrl);
+        return;
+      }
+      const missing = [
+        !il && 'il',
+        !ilce && 'ilçe',
+        !mahalle && 'mahalle/köy',
+        !ada && 'ada',
+        !parsel && 'parsel',
+      ].filter(Boolean).join(', ');
+      setParselUrl(null);
+      setParselLoading(false);
+      setParselError(`Parsel sorgusu için eksik bilgi: ${missing}.`);
+      return;
+    }
+
+    let cancelled = false;
+    setParselLoading(true);
+    setParselError(null);
+    setParselUrl(null);
+    fetchParselSorgu({ il, ilce, mahalle, ada, parsel })
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok && result.tkgm_url) {
+          setParselUrl(result.tkgm_url);
+          setParselError(null);
+        } else if (cografiUrl) {
+          // Couldn't resolve idari route; fall back to coordinates.
+          setParselUrl(cografiUrl);
+          setParselError(null);
+        } else {
+          setParselUrl(null);
+          setParselError(result.error || 'Parsel sorgu URL’si oluşturulamadı.');
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (cografiUrl) {
+          setParselUrl(cografiUrl);
+          setParselError(null);
+        } else {
+          setParselUrl(null);
+          setParselError(err instanceof Error ? err.message : 'Parsel sorgusu başarısız.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setParselLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAd]);
   const draftArea = useMemo(
     () => (draft.length >= 3 ? polygonAreaKm2(polygonFromPoints(draft)) : 0),
     [draft],
@@ -1163,6 +1276,77 @@ export default function App() {
             </div>
           ) : null}
         </div>
+
+        <div
+          className={`splitter ${isResizing ? 'is-dragging' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Panel genişliğini ayarla"
+          title="Genişliği sürükleyerek ayarla"
+          onPointerDown={(event) => {
+            resizeDrag.current = { startX: event.clientX, startWidth: parselWidth };
+            setIsResizing(true);
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+            (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+          }}
+        />
+
+        <aside className="parsel-panel" aria-label="TKGM parsel sorgu" style={{ width: parselWidth }}>
+          <div className="panel-head">
+            <h2 className="panel-title">Parsel sorgu</h2>
+            {parselUrl ? (
+              <a className="link-btn" href={parselUrl} target="_blank" rel="noreferrer">
+                Yeni sekmede aç
+              </a>
+            ) : null}
+          </div>
+
+          {!selectedAd ? (
+            <div className="empty-state parsel-empty">
+              <Icon name="pin" size={28} />
+              <p>Bir ilan seçin.</p>
+              <span>Seçilen ilanın il/ilçe/mahalle (veya köy), ada ve parsel bilgisi TKGM’de açılır.</span>
+            </div>
+          ) : (
+            <>
+              <div className="parsel-meta">
+                <div className="parsel-meta-title">{selectedAd.title}</div>
+                <div className="parsel-meta-line">
+                  {[selectedAd.city, selectedAd.town, selectedAd.neighbourhood || selectedAd.mevkii].filter(Boolean).join(' / ') || 'Konum bilgisi yok'}
+                </div>
+                <div className="parsel-meta-line">
+                  Ada: <b>{selectedAd.ada || '-'}</b> · Parsel: <b>{selectedAd.parsel || '-'}</b>
+                </div>
+                {parselUrl?.includes('/#ara/cografi/') ? (
+                  <div className="parsel-meta-line">
+                    Koordinatla sorgu: {selectedAd.lat.toFixed(6)}, {selectedAd.lon.toFixed(6)}
+                  </div>
+                ) : null}
+              </div>
+
+              {parselLoading ? <p className="hint" style={{ padding: '0 12px' }}>TKGM parsel linki hazırlanıyor…</p> : null}
+              {parselError ? <p className="api-error" style={{ margin: '0 12px 10px' }}>{parselError}</p> : null}
+
+              {parselUrl ? (
+                <div className="parsel-frame-wrap">
+                  <iframe
+                    key={selectedAd.id}
+                    className="parsel-frame"
+                    src={parselUrl}
+                    title="TKGM Parsel Sorgu"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+
+          <p className="data-note">
+            Ada/parsel bilgisi eksikse haritadaki enlem-boylama göre TKGM “Coğrafi” sorgu bağlantısı açılır. Gömülü görünüm engellenirse &quot;Yeni sekmede aç&quot; kullanın.
+          </p>
+        </aside>
       </main>
 
       {toast ? (

@@ -46,6 +46,11 @@ build time, so rebuild after changing it.
 - **İlanlar** — pick a city and one or more counties; notices are fetched from
   the local backend (`/api/ilans`), cached per county, and shown as pins with a
   detail panel. "Yenile" forces a refresh.
+- **TKGM Parsel Sorgu paneli** — selecting an ilan opens TKGM Parsel Sorgu next
+  to the map (resizable splitter). It resolves il/ilçe/mahalle(köy)+ada+parsel
+  via `/api/parsel-sorgu` to a TKGM idari URL; if info is missing/unresolved it
+  falls back to the ilan's map coordinates (`#ara/cografi/<lat>/<lon>`). The
+  iframe is cleared on each new selection; "Yeni sekmede aç" is available.
 - **Polygon drawing** — click to add vertices, double-click / Enter / *Bitir*
   to close, Backspace or *Geri al* to remove the last vertex, Esc to cancel.
   Live vertex count and approximate area while drawing.

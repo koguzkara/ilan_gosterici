@@ -47,6 +47,7 @@ from collect_emlak import (
     normalise_county,
 )
 from ilan_client import IlanClient, IlanError
+from tkgm import get_client as get_tkgm_client
 
 REF_TTL = 7 * 24 * 3600
 
@@ -348,6 +349,34 @@ def create_app(portal: Portal, static_dir: Path | None = None) -> FastAPI:
             raise
         except (IlanError, OSError, ValueError, json.JSONDecodeError) as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/parsel-sorgu")
+    def parsel_sorgu(
+        il: str = Query(default=""),
+        ilce: str = Query(default=""),
+        mahalle: str = Query(default=""),
+        ada: str = Query(default=""),
+        parsel: str = Query(default=""),
+    ) -> dict[str, Any]:
+        started = time.perf_counter()
+        try:
+            result = get_tkgm_client().resolve(
+                il=il.strip(),
+                ilce=ilce.strip(),
+                mahalle=mahalle.strip(),
+                ada=ada.strip(),
+                parsel=parsel.strip(),
+            )
+        except Exception as exc:
+            result = {
+                "ok": False,
+                "tkgm_url": None,
+                "error": str(exc),
+                "query": {"il": il, "ilce": ilce, "mahalle": mahalle, "ada": ada, "parsel": parsel},
+                "matched": {},
+            }
+        result["metrics"] = {"total_ms": round((time.perf_counter() - started) * 1000, 1)}
+        return result
 
     @app.get("/api/ilans")
     def ilans(

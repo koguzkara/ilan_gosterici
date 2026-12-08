@@ -376,31 +376,30 @@ def collect_county(
         if location["parsel"]:
             address_parts.append(f"{location['parsel']} parsel")
 
-        ads.append(
-            {
-                "id": detail["id"],
-                "ad_no": detail.get("ad_no"),
-                "title": detail.get("title"),
-                "advertiser": detail.get("advertiser"),
-                "city": city["name"],
-                "town": location["town"],
-                "neighbourhood": location["neighbourhood"],
-                "mevkii": location["mevkii"],
-                "ada": location["ada"],
-                "parsel": location["parsel"],
-                "address": ", ".join(address_parts),
-                "lat": pin["lat"],
-                "lon": pin["lon"],
-                "location_label": pin["label"],
-                "location_precision": pin["precision"],
-                "published_at": detail.get("published_at"),
-                "url": detail.get("url"),
-                "price": price_of(summary, text),
-                "area_m2": title_area if title_area is not None else location["area_m2"],
-                "property_type": property_type(detail.get("title") or "", text),
-                "summary": first_summary(text),
-            }
-        )
+        record = {
+            "id": detail["id"],
+            "ad_no": detail.get("ad_no"),
+            "title": detail.get("title"),
+            "advertiser": detail.get("advertiser"),
+            "city": city["name"],
+            "town": location["town"],
+            "neighbourhood": location["neighbourhood"],
+            "mevkii": location["mevkii"],
+            "ada": location["ada"],
+            "parsel": location["parsel"],
+            "address": ", ".join(address_parts),
+            "lat": pin["lat"],
+            "lon": pin["lon"],
+            "location_label": pin["label"],
+            "location_precision": pin["precision"],
+            "published_at": detail.get("published_at"),
+            "url": detail.get("url"),
+            "price": price_of(summary, text),
+            "area_m2": title_area if title_area is not None else location["area_m2"],
+            "property_type": property_type(detail.get("title") or "", text),
+            "summary": first_summary(text),
+        }
+        ads.append(record)
 
     ads.sort(key=lambda item: item.get("published_at") or "", reverse=True)
     if log:

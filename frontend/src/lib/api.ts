@@ -1,5 +1,17 @@
 import type { City, County, IlanFeed } from '../types';
 
+export interface ParselSorguResult {
+  ok: boolean;
+  tkgm_url: string | null;
+  error: string | null;
+  query: { il: string; ilce: string; mahalle: string; ada: string; parsel: string };
+  matched: {
+    il?: { id: number; name: string };
+    ilce?: { id: number; name: string };
+    mahalle?: { id: number; name: string };
+  };
+}
+
 /**
  * API base URL. Set `VITE_API_BASE` in the environment (or a `.env` file) to
  * point at the backend, e.g. `VITE_API_BASE=http://127.0.0.1:8787`.
@@ -47,4 +59,15 @@ export function fetchCountyIlans(
 ): Promise<IlanFeed> {
   const suffix = refresh ? '&refresh=1' : '';
   return getJson<IlanFeed>(`/api/ilans?cityId=${cityId}&countyIds=${countyId}${suffix}`);
+}
+
+export function fetchParselSorgu(params: {
+  il: string;
+  ilce: string;
+  mahalle: string;
+  ada: string;
+  parsel: string;
+}): Promise<ParselSorguResult> {
+  const q = new URLSearchParams(params).toString();
+  return getJson<ParselSorguResult>(`/api/parsel-sorgu?${q}`);
 }
