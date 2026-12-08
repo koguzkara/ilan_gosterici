@@ -16,8 +16,8 @@ Endpoints:
     GET /api/counties?cityId=67
     GET /api/ilans?cityId=67&countyIds=9781,9783[&refresh=1][&days=30]
 
-The API is read-only and unauthenticated. It is meant for local development on
-127.0.0.1; do not expose it to the internet.
+The API is read-only and unauthenticated. Default bind is 0.0.0.0 (all
+interfaces); do not expose it to the public internet.
 """
 
 from __future__ import annotations
@@ -393,7 +393,7 @@ def create_app(portal: Portal, static_dir: Path | None = None) -> FastAPI:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="serve the ilangovtr map API")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--static", type=Path, help="also serve this built frontend directory")
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)

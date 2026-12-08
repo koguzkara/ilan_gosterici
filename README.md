@@ -32,7 +32,7 @@ Notice *category* is a separate filter (`txv`); the collector uses `Emlak = 1`.
 |---|---|
 | `backend/ilan_client.py` | Standard-library client: `IlanClient.search()`, `iter_ads()`, `get_ad()`, `list_cities()`, `list_counties()`, `html_to_text()`. Also usable as a CLI. |
 | `backend/collect_emlak.py` | Collection library + CLI: per-county search, detail parsing, geocoding. `collect_county()` / `merge_feeds()` are what the server calls. |
-| `backend/serve.py` | FastAPI (uvicorn) read-only API (`127.0.0.1:8787`) for cities, counties and county notices, with a disk cache and request/collect timing logs. Can also serve the built app. |
+| `backend/serve.py` | FastAPI (uvicorn) read-only API (`0.0.0.0:8787` by default) for cities, counties and county notices, with a disk cache and request/collect timing logs. Can also serve the built app. |
 | `backend/requirements.txt` | Python deps for the API server (`fastapi`, `uvicorn`). |
 | [`frontend/`](frontend/README.md) | React 19 + TypeScript + Leaflet app: city/county selection, notices on a Türkiye map, plus drawing/highlighting areas. |
 | `.cache/geocode.json` | Nominatim results cache (created on first run, safe to delete). |
@@ -130,7 +130,7 @@ A single-county feed looks like:
 ```bash
 cd ilangovtr
 pip install -r backend/requirements.txt           # fastapi + uvicorn
-python3 backend/serve.py                          # API on http://127.0.0.1:8787
+python3 backend/serve.py                          # API on http://0.0.0.0:8787
 python3 backend/serve.py --static frontend/dist   # API + built app on one port
 python3 backend/serve.py --ttl 3600               # rebuild county caches after an hour
 ```
@@ -145,7 +145,8 @@ python3 backend/serve.py --ttl 3600               # rebuild county caches after 
 Each county is collected and cached separately
 (`.cache/collect/<cityId>-<countyId>.json`, 6 h TTL). `refresh=1` re-collects the
 requested counties; `days=` overrides the 60-day window (max 365). Collection is
-serialised and the API is unauthenticated, so bind it to `127.0.0.1` only.
+serialised and the API is unauthenticated; it binds to `0.0.0.0` by default, so
+only expose it on trusted networks.
 
 API responses include timing: `X-Response-Time-Ms` header on all responses, plus
 `metrics` in `/api/health` and `/api/ilans` (per-county cache/collect/refresh
