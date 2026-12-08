@@ -1,15 +1,24 @@
 import type { City, County, IlanFeed } from '../types';
 
 /**
- * The API runs next to the app in production and on :8787 during `vite dev`.
- * Override with `VITE_API_BASE` when it lives somewhere else.
+ * API base URL. Set `VITE_API_BASE` in the environment (or a `.env` file) to
+ * point at the backend, e.g. `VITE_API_BASE=http://127.0.0.1:8787`.
+ * Defaults to :8787 in dev and same-origin in production.
  */
-const API_BASE =
+const rawBase =
   import.meta.env.VITE_API_BASE ??
   (import.meta.env.DEV ? 'http://127.0.0.1:8787' : '');
+const API_BASE = rawBase.replace(/\/+$/, '');
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { cache: 'no-store' });
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, { cache: 'no-store' });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Bilinmeyen hata';
+    throw new Error(`${url} adresine ulaşılamadı (${detail})`);
+  }
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
     try {
@@ -18,7 +27,7 @@ async function getJson<T>(path: string): Promise<T> {
     } catch {
       // Keep the status line when the body is not JSON.
     }
-    throw new Error(message);
+    throw new Error(`${url} isteği başarısız: ${message}`);
   }
   return (await response.json()) as T;
 }

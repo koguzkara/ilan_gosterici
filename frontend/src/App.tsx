@@ -879,15 +879,7 @@ export default function App() {
                   </div>
                 ) : null}
 
-                {citiesError ? (
-                  <p className="api-error">
-                    API sunucusuna ulaşılamadı ({citiesError}).{' '}
-                    <code>python3 serve.py</code> çalışıyor mu?{' '}
-                    <button className="link-btn" onClick={() => void loadCities()}>
-                      Tekrar dene
-                    </button>
-                  </p>
-                ) : null}
+                {citiesError ? <p className="api-error">{citiesError}</p> : null}
                 {countiesError ? (
                   <p className="api-error">İlçeler yüklenemedi: {countiesError}</p>
                 ) : null}
@@ -916,12 +908,7 @@ export default function App() {
                   <div className="empty-state">
                     <Icon name="pin" size={28} />
                     <p>İlanlar yüklenemedi.</p>
-                    <span>
-                      {firstError.error} · <code>python3 serve.py</code> çalışıyor mu?
-                    </span>
-                    <button className="btn small" onClick={refreshIlans}>
-                      Tekrar dene
-                    </button>
+                    <span>{firstError.error}</span>
                   </div>
                 ) : ads.length === 0 ? (
                   <div className="empty-state">

@@ -6,7 +6,7 @@ announcements portal run by Basın İlan Kurumu. It publishes public tenders
 (`Tebligat`) and public-sector job postings (`Personel`) from authorities across
 the country.
 
-**Status: working prototype.** The client, an Emlak collector, a small local API
+**Status: working prototype.** The client, an Emlak collector, a small FastAPI
 server and the Leaflet app that shows the notices on a map are built and verified
 against the live portal (2026-12-01). Storage is JSON files under `.cache/`, not
 Postgres yet.
@@ -30,9 +30,10 @@ Notice *category* is a separate filter (`txv`); the collector uses `Emlak = 1`.
 
 | File | What it is |
 |---|---|
-| `ilan_client.py` | Standard-library client: `IlanClient.search()`, `iter_ads()`, `get_ad()`, `list_cities()`, `list_counties()`, `html_to_text()`. Also usable as a CLI. |
-| `collect_emlak.py` | Collection library + CLI: per-county search, detail parsing, geocoding. `collect_county()` / `merge_feeds()` are what the server calls. |
-| `serve.py` | Local read-only API (`127.0.0.1:8787`) for cities, counties and county notices, with a disk cache. Can also serve the built app. |
+| `backend/ilan_client.py` | Standard-library client: `IlanClient.search()`, `iter_ads()`, `get_ad()`, `list_cities()`, `list_counties()`, `html_to_text()`. Also usable as a CLI. |
+| `backend/collect_emlak.py` | Collection library + CLI: per-county search, detail parsing, geocoding. `collect_county()` / `merge_feeds()` are what the server calls. |
+| `backend/serve.py` | FastAPI (uvicorn) read-only API (`127.0.0.1:8787`) for cities, counties and county notices, with a disk cache and request/collect timing logs. Can also serve the built app. |
+| `backend/requirements.txt` | Python deps for the API server (`fastapi`, `uvicorn`). |
 | [`frontend/`](frontend/README.md) | React 19 + TypeScript + Leaflet app: city/county selection, notices on a Türkiye map, plus drawing/highlighting areas. |
 | `.cache/geocode.json` | Nominatim results cache (created on first run, safe to delete). |
 | `.cache/collect/` | One cached feed per `<cityId>-<countyId>.json`. |
@@ -46,13 +47,13 @@ Notice *category* is a separate filter (`txv`); the collector uses `Emlak = 1`.
 
 ```bash
 # free-text search in Mersin (city id 67)
-python3 ilan_client.py --search arsa --city-id 67 --page-size 10
+python3 backend/ilan_client.py --search arsa --city-id 67 --page-size 10
 
 # only Emlak (category 1)
-python3 ilan_client.py --search "Bozyazı" --city-id 67 --category-id 1
+python3 backend/ilan_client.py --search "Bozyazı" --city-id 67 --category-id 1
 
 # one notice with HTML and extracted text
-python3 ilan_client.py --detail 2305119
+python3 backend/ilan_client.py --detail 2305119
 
 # add --json for raw JSON instead of pretty output
 ```
@@ -78,15 +79,15 @@ entire province.
 
 ```bash
 cd ilangovtr
-python3 collect_emlak.py --city Mersin --towns Anamur Bozyazı   # to stdout
-python3 collect_emlak.py --city 67 --all-towns --days 30 --out /tmp/feed.json
-python3 collect_emlak.py --city Antalya --towns Kaş --no-geocode
+python3 backend/collect_emlak.py --city Mersin --towns Anamur Bozyazı   # to stdout
+python3 backend/collect_emlak.py --city 67 --all-towns --days 30 --out /tmp/feed.json
+python3 backend/collect_emlak.py --city Antalya --towns Kaş --no-geocode
 ```
 
 It searches each county by name (`q=Anamur`, `aci=67`, `txv=1`), merges the
 results by portal id, fetches each detail once and keeps only notices whose body
 actually names the target county. Output goes to stdout unless `--out` is given.
-The app does not read these files: it goes through `serve.py`.
+The app does not read these files: it goes through `backend/serve.py`.
 
 A single-county feed looks like:
 
@@ -128,22 +129,27 @@ A single-county feed looks like:
 
 ```bash
 cd ilangovtr
-python3 serve.py                          # API on http://127.0.0.1:8787
-python3 serve.py --static frontend/dist   # API + built app on one port
-python3 serve.py --ttl 3600               # rebuild county caches after an hour
+pip install -r backend/requirements.txt           # fastapi + uvicorn
+python3 backend/serve.py                          # API on http://127.0.0.1:8787
+python3 backend/serve.py --static frontend/dist   # API + built app on one port
+python3 backend/serve.py --ttl 3600               # rebuild county caches after an hour
 ```
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/health` | cache dir, TTL, day window, per-county cap |
+| `GET /api/health` | `{ ok, cache, ttl_seconds, days, max_per_county, metrics }` |
 | `GET /api/cities` | `[{ id, name, plate }]` (84 entries, including Northern Cyprus) |
 | `GET /api/counties?cityId=67` | `[{ id, name }]` for that city |
-| `GET /api/ilans?cityId=67&countyIds=9781,9783` | merged feed `{ generated_at, source, city, counties, counts, ads }` |
+| `GET /api/ilans?cityId=67&countyIds=9781,9783` | merged feed `{ generated_at, source, city, counties, counts, ads, metrics }` |
 
 Each county is collected and cached separately
 (`.cache/collect/<cityId>-<countyId>.json`, 6 h TTL). `refresh=1` re-collects the
 requested counties; `days=` overrides the 60-day window (max 365). Collection is
 serialised and the API is unauthenticated, so bind it to `127.0.0.1` only.
+
+API responses include timing: `X-Response-Time-Ms` header on all responses, plus
+`metrics` in `/api/health` and `/api/ilans` (per-county cache/collect/refresh
+durations and counts). CORS is open (`*`) for the read-only API.
 
 ### The app
 
@@ -188,7 +194,7 @@ neighbourhood-level, not per-parcel.
 ## Endpoints
 
 Both are internal endpoints of the portal's Angular UI, not a documented API.
-`ilan_client.py` sends the browser-ish headers the site expects
+`backend/ilan_client.py` sends the browser-ish headers the site expects
 (`x-request-origin: IGT-UI`, an `origin`/`referer`, a desktop user agent).
 
 ### Search — `POST /api/api/services/app/Ad/AdsByFilter`
@@ -274,7 +280,7 @@ Details are fetched once per new notice, not on every sweep.
 ## Roadmap
 
 1. Store results in Postgres instead of `frontend/public/ilans.json`.
-2. Schedule `collect_emlak.py` (launchd, like the price pipeline) and keep a
+2. Schedule `backend/collect_emlak.py` (launchd, like the price pipeline) and keep a
    history instead of only the current feed.
 3. Add the other notice types and categories to the same table.
 4. Better locations: district/mahalle boundary overlays, and parcel lookup from

@@ -1,3 +1,8 @@
 dist/
 node_modules/
 *.local
+
+# local env
+.env
+.env.local
+.env.*.local
